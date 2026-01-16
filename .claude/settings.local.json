@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(repo-explorer)",
+      "Skill(effect)",
+      "Bash(bun run typecheck:*)",
+      "Bash(bun add:*)",
+      "Bash(bun run:*)",
+      "Bash(chmod:*)",
+      "Skill(cleanup)"
+    ]
+  }
+}

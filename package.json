@@ -4,9 +4,6 @@
   "description": "Headless browser automation CLI for AI agents",
   "type": "module",
   "main": "src/cli.ts",
-  "bin": {
-    "browser": "./bin/browser"
-  },
   "files": [
     "src",
     "bin",
@@ -14,9 +11,7 @@
   ],
   "scripts": {
     "dev": "bun run src/cli.ts",
-    "build": "bun build src/cli.ts --compile --outfile bin/browser",
-    "postinstall": "bun run build",
-    "prepublishOnly": "rm -rf bin",
+    "build": "bun scripts/build.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

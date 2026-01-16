@@ -1,692 +1,397 @@
-import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
-import { PlaywrightService } from '../src/services/PlaywrightService.js'
-import type { Command, Response } from '../src/schemas/types.js'
-import { mockResponse, mockErrorResponse } from './helpers.js'
-
-const createRecorder = (responses: Map<string, unknown> | ((action: string) => unknown)) => {
-  const commands: Command[] = []
-  const handler = (cmd: Command): Response => {
-    commands.push(cmd)
-    const data = typeof responses === 'function' ? responses(cmd.action) : responses.get(cmd.action)
-    return mockResponse(cmd.id, data ?? {})
-  }
-  return { commands, handler }
-}
-
-function assertSuccess<T>(response: Response<T>): asserts response is { id: string; success: true; data: T } {
-  expect(response.success).toBe(true)
-}
-
-function assertError(response: Response): asserts response is { id: string; success: false; error: string } {
-  expect(response.success).toBe(false)
-}
-
-describe('PlaywrightService', () => {
-  describe('Navigation Commands', () => {
-    it.effect('launch initializes browser', () => {
-      const recorder = createRecorder(new Map([['launch', { launched: true }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-1',
-          action: 'launch',
-          headless: true,
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ launched: true })
-        expect(recorder.commands).toHaveLength(1)
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'launch',
-          headless: true,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('navigate sends URL', () => {
-      const recorder = createRecorder(
-        new Map([['navigate', { url: 'https://example.com', title: 'Example Domain' }]])
-      )
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-2',
-          action: 'navigate',
-          url: 'https://example.com',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ url: 'https://example.com', title: 'Example Domain' })
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'navigate',
-          url: 'https://example.com',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('back navigates backward', () => {
-      const recorder = createRecorder(new Map([['back', { url: 'https://previous.com' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-3',
-          action: 'back',
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0].action).toBe('back')
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('forward navigates forward', () => {
-      const recorder = createRecorder(new Map([['forward', { url: 'https://next.com' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-4',
-          action: 'forward',
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0].action).toBe('forward')
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('reload refreshes page', () => {
-      const recorder = createRecorder(new Map([['reload', { url: 'https://example.com' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-5',
-          action: 'reload',
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0].action).toBe('reload')
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Element Interaction Commands', () => {
-    it.effect('click sends selector', () => {
-      const recorder = createRecorder(new Map([['click', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-6',
-          action: 'click',
-          selector: '#submit-btn',
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'click',
-          selector: '#submit-btn',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('click with button option', () => {
-      const recorder = createRecorder(new Map([['click', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-7',
-          action: 'click',
-          selector: '#menu',
-          button: 'right',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'click',
-          selector: '#menu',
-          button: 'right',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('click with count option', () => {
-      const recorder = createRecorder(new Map([['click', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-8',
-          action: 'click',
-          selector: '#text',
-          clickCount: 3,
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'click',
-          selector: '#text',
-          clickCount: 3,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('fill sends selector and value', () => {
-      const recorder = createRecorder(new Map([['fill', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-9',
-          action: 'fill',
-          selector: '#email',
-          value: 'test@example.com',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'fill',
-          selector: '#email',
-          value: 'test@example.com',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('type sends text with options', () => {
-      const recorder = createRecorder(new Map([['type', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-10',
-          action: 'type',
-          selector: '#search',
-          text: 'hello world',
-          delay: 50,
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'type',
-          selector: '#search',
-          text: 'hello world',
-          delay: 50,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('hover over element', () => {
-      const recorder = createRecorder(new Map([['hover', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-11',
-          action: 'hover',
-          selector: '.dropdown-trigger',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'hover',
-          selector: '.dropdown-trigger',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('check checkbox', () => {
-      const recorder = createRecorder(new Map([['check', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-12',
-          action: 'check',
-          selector: '#terms',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'check',
-          selector: '#terms',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('uncheck checkbox', () => {
-      const recorder = createRecorder(new Map([['uncheck', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-13',
-          action: 'uncheck',
-          selector: '#subscribe',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'uncheck',
-          selector: '#subscribe',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('press key', () => {
-      const recorder = createRecorder(new Map([['press', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-14',
-          action: 'press',
-          key: 'Enter',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'press',
-          key: 'Enter',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('select option', () => {
-      const recorder = createRecorder(new Map([['select', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-15',
-          action: 'select',
-          selector: '#country',
-          values: 'US',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'select',
-          selector: '#country',
-          values: 'US',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Content Commands', () => {
-    it.effect('snapshot returns accessibility tree', () => {
-      const snapshotData = {
-        snapshot: '- document\n  - heading "Welcome"\n  - button "Submit"',
-        refs: { e1: 'heading', e2: 'button' },
-      }
-      const recorder = createRecorder(new Map([['snapshot', snapshotData]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-16',
-          action: 'snapshot',
-          interactive: true,
-          compact: true,
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual(snapshotData)
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'snapshot',
-          interactive: true,
-          compact: true,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('screenshot with path', () => {
-      const recorder = createRecorder(new Map([['screenshot', { path: '/tmp/screenshot.png' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-17',
-          action: 'screenshot',
-          path: '/tmp/screenshot.png',
-          fullPage: true,
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'screenshot',
-          path: '/tmp/screenshot.png',
-          fullPage: true,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('content returns HTML', () => {
-      const recorder = createRecorder(
-        new Map([['content', { html: '<html><body>Hello</body></html>' }]])
-      )
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-18',
-          action: 'content',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ html: '<html><body>Hello</body></html>' })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('url returns current URL', () => {
-      const recorder = createRecorder(new Map([['url', { url: 'https://example.com/page' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-19',
-          action: 'url',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ url: 'https://example.com/page' })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('title returns page title', () => {
-      const recorder = createRecorder(new Map([['title', { title: 'Example Page Title' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-20',
-          action: 'title',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ title: 'Example Page Title' })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('getText returns element text', () => {
-      const recorder = createRecorder(new Map([['gettext', { text: 'Button Label' }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-21',
-          action: 'gettext',
-          selector: '.btn-primary',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ text: 'Button Label' })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('evaluate executes script', () => {
-      const recorder = createRecorder(new Map([['evaluate', { result: 42 }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-22',
-          action: 'evaluate',
-          script: 'document.querySelectorAll("a").length',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ result: 42 })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Tab Management Commands', () => {
-    it.effect('tab_list returns tabs', () => {
-      const tabsData = {
-        tabs: [
-          { index: 0, url: 'https://example.com', title: 'Example', active: true },
-          { index: 1, url: 'https://other.com', title: 'Other', active: false },
-        ],
-        active: 0,
-      }
-      const recorder = createRecorder(new Map([['tab_list', tabsData]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-23',
-          action: 'tab_list',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual(tabsData)
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('tab_new creates tab', () => {
-      const recorder = createRecorder(new Map([['tab_new', { index: 1, total: 2 }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-24',
-          action: 'tab_new',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ index: 1, total: 2 })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('tab_switch changes active tab', () => {
-      const recorder = createRecorder(
-        new Map([['tab_switch', { index: 1, url: 'https://other.com', title: 'Other' }]])
-      )
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-25',
-          action: 'tab_switch',
-          index: 1,
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'tab_switch',
-          index: 1,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('tab_close closes tab', () => {
-      const recorder = createRecorder(new Map([['tab_close', { closed: 1, remaining: 1 }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-26',
-          action: 'tab_close',
-          index: 0,
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ closed: 1, remaining: 1 })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Wait Commands', () => {
-    it.effect('wait for selector', () => {
-      const recorder = createRecorder(new Map([['wait', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-27',
-          action: 'wait',
-          selector: '.loaded',
-          timeout: 5000,
-          state: 'visible',
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'wait',
-          selector: '.loaded',
-          timeout: 5000,
-          state: 'visible',
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Scroll Commands', () => {
-    it.effect('scroll with direction', () => {
-      const recorder = createRecorder(new Map([['scroll', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-28',
-          action: 'scroll',
-          direction: 'down',
-          amount: 500,
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'scroll',
-          direction: 'down',
-          amount: 500,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('scroll with coordinates', () => {
-      const recorder = createRecorder(new Map([['scroll', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        yield* playwright.executeCommand({
-          id: 'test-29',
-          action: 'scroll',
-          x: 0,
-          y: 1000,
-        } as Command)
-
-        expect(recorder.commands[0]).toMatchObject({
-          action: 'scroll',
-          x: 0,
-          y: 1000,
-        })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Console and Error Commands', () => {
-    it.effect('console returns messages', () => {
-      const messages = [
-        { type: 'log', text: 'Hello', timestamp: 1000 },
-        { type: 'error', text: 'Oops', timestamp: 2000 },
-      ]
-      const recorder = createRecorder(new Map([['console', { messages }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-30',
-          action: 'console',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ messages })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-
-    it.effect('errors returns page errors', () => {
-      const errors = [{ message: 'ReferenceError: x is not defined', timestamp: 1500 }]
-      const recorder = createRecorder(new Map([['errors', { errors }]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-31',
-          action: 'errors',
-        } as Command)
-
-        assertSuccess(response)
-        expect(response.data).toEqual({ errors })
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Close Command', () => {
-    it.effect('close shuts down browser', () => {
-      const recorder = createRecorder(new Map([['close', {}]]))
-
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-32',
-          action: 'close',
-        } as Command)
-
-        assertSuccess(response)
-        expect(recorder.commands[0].action).toBe('close')
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
-  })
-
-  describe('Error Handling', () => {
-    it.effect('handles error response', () =>
+import { describe, expect, it } from "@effect/vitest"
+import { Effect } from "effect"
+import {
+  BrowserService,
+  BrowserServiceTest,
+  ConnectionError,
+  NavigationError,
+  ElementError,
+} from "../src/services/BrowserService.js"
+
+describe("BrowserService", () => {
+  describe("Chrome Lifecycle", () => {
+    it.effect("startChrome succeeds when not running", () =>
       Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-33',
-          action: 'click',
-          selector: '#nonexistent',
-        } as Command)
+        const bs = yield* BrowserService
+        yield* bs.startChrome(false)
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
 
-        assertError(response)
-        expect(response.error).toBe('Element not found: #nonexistent')
+    it.effect("stopChrome succeeds", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.stopChrome()
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Navigation", () => {
+    it.effect("navigate returns url and title", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.navigate("https://example.com")
+
+        expect(result.url).toBe("https://example.com")
+        expect(result.title).toBe("Example")
       }).pipe(
         Effect.provide(
-          PlaywrightService.Test(() =>
-            mockErrorResponse('test-33', 'Element not found: #nonexistent')
-          )
+          BrowserServiceTest({
+            navigate: () =>
+              Effect.succeed({ url: "https://example.com", title: "Example" }),
+          })
         )
       )
     )
 
-    it.effect('handles navigation error', () =>
+    it.effect("navigate with waitUntil option", () =>
       Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'test-34',
-          action: 'navigate',
-          url: 'https://invalid.example',
-        } as Command)
+        const bs = yield* BrowserService
+        const result = yield* bs.navigate("https://example.com", "networkidle")
 
-        assertError(response)
-        expect(response.error).toContain('Navigation failed')
+        expect(result.url).toBe("https://example.com")
       }).pipe(
         Effect.provide(
-          PlaywrightService.Test(() =>
-            mockErrorResponse('test-34', 'Navigation failed: DNS resolution error')
-          )
+          BrowserServiceTest({
+            navigate: (url, waitUntil) =>
+              Effect.succeed({ url, title: `Loaded with ${waitUntil}` }),
+          })
+        )
+      )
+    )
+
+    it.effect("back navigates backward", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.back()
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("forward navigates forward", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.forward()
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("reload refreshes page", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.reload()
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Element Interactions", () => {
+    it.effect("click succeeds", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.click("#submit-btn")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("fill sets input value", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.fill("#email", "test@example.com")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("type sends keystrokes", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.type("#search", "hello world", { delay: 50 })
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("hover over element", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.hover(".dropdown-trigger")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("check checkbox", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.check("#terms")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("uncheck checkbox", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.uncheck("#subscribe")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("press key", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.press("Enter")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("select option", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.select("#country", "US")
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Content", () => {
+    it.effect("snapshot returns accessibility tree", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.snapshot({ interactive: true })
+
+        expect(result.tree).toContain("button")
+        expect(result.stats.refs).toBe(2)
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            snapshot: () =>
+              Effect.succeed({
+                tree: '- document\n  - heading "Welcome"\n  - button "Submit"',
+                refs: { e1: { selector: "heading", role: "heading", name: "Welcome" }, e2: { selector: "button", role: "button", name: "Submit" } },
+                stats: { lines: 3, chars: 50, tokens: 13, refs: 2, interactive: 1 },
+              }),
+          })
+        )
+      )
+    )
+
+    it.effect("screenshot saves to path", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.screenshot({ path: "/tmp/screenshot.png" })
+
+        expect(result.path).toBe("/tmp/screenshot.png")
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            screenshot: (opts) => Effect.succeed({ path: opts?.path ?? "/tmp/default.png" }),
+          })
+        )
+      )
+    )
+
+    it.effect("content returns HTML", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const html = yield* bs.content()
+
+        expect(html).toContain("<html>")
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            content: () => Effect.succeed("<html><body>Hello</body></html>"),
+          })
+        )
+      )
+    )
+
+    it.effect("getUrl returns current URL", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const url = yield* bs.getUrl()
+
+        expect(url).toBe("https://example.com/page")
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            getUrl: () => Effect.succeed("https://example.com/page"),
+          })
+        )
+      )
+    )
+
+    it.effect("getTitle returns page title", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const title = yield* bs.getTitle()
+
+        expect(title).toBe("Example Page Title")
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            getTitle: () => Effect.succeed("Example Page Title"),
+          })
+        )
+      )
+    )
+
+    it.effect("getText returns element text", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const text = yield* bs.getText(".btn-primary")
+
+        expect(text).toBe("Button Label")
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            getText: () => Effect.succeed("Button Label"),
+          })
+        )
+      )
+    )
+
+    it.effect("evaluate executes script", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.evaluate<number>("document.querySelectorAll('a').length")
+
+        expect(result).toBe(42)
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            evaluate: () => Effect.succeed(42 as never),
+          })
         )
       )
     )
   })
 
-  describe('Command ID Correlation', () => {
-    it.effect('response ID matches request ID', () => {
-      const recorder = createRecorder(new Map([['url', { url: 'https://test.com' }]]))
+  describe("Tab Management", () => {
+    it.effect("tabList returns tabs", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const tabs = yield* bs.tabList()
 
-      return Effect.gen(function* () {
-        const playwright = yield* PlaywrightService
-        const response = yield* playwright.executeCommand({
-          id: 'unique-request-id-12345',
-          action: 'url',
-        } as Command)
+        expect(tabs).toHaveLength(2)
+        expect(tabs[0].active).toBe(true)
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            tabList: () =>
+              Effect.succeed([
+                { index: 0, url: "https://example.com", title: "Example", active: true },
+                { index: 1, url: "https://other.com", title: "Other", active: false },
+              ]),
+          })
+        )
+      )
+    )
 
-        expect(response.id).toBe('unique-request-id-12345')
-      }).pipe(Effect.provide(PlaywrightService.Test(recorder.handler)))
-    })
+    it.effect("tabNew creates tab", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const index = yield* bs.tabNew()
+
+        expect(index).toBe(1)
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            tabNew: () => Effect.succeed(1),
+          })
+        )
+      )
+    )
+
+    it.effect("tabSwitch changes active tab", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.tabSwitch(1)
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("tabClose closes tab", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.tabClose(0)
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Wait", () => {
+    it.effect("wait for selector", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.wait(".loaded", { timeout: 5000, state: "visible" })
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Scroll", () => {
+    it.effect("scroll with direction", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.scroll({ direction: "down", amount: 500 })
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+
+    it.effect("scroll with coordinates", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        yield* bs.scroll({ x: 0, y: 1000 })
+      }).pipe(Effect.provide(BrowserServiceTest({})))
+    )
+  })
+
+  describe("Error Handling", () => {
+    it.effect("handles navigation error", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.navigate("https://invalid.example").pipe(
+          Effect.either
+        )
+
+        expect(result._tag).toBe("Left")
+        if (result._tag === "Left") {
+          expect(result.left._tag).toBe("NavigationError")
+        }
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            navigate: (url) =>
+              Effect.fail(new NavigationError({ url, message: "DNS resolution error" })),
+          })
+        )
+      )
+    )
+
+    it.effect("handles element not found error", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.click("#nonexistent").pipe(Effect.either)
+
+        expect(result._tag).toBe("Left")
+        if (result._tag === "Left") {
+          expect(result.left._tag).toBe("ElementError")
+        }
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            click: (selector) =>
+              Effect.fail(
+                new ElementError({
+                  selector,
+                  operation: "click",
+                  message: "Element not found",
+                })
+              ),
+          })
+        )
+      )
+    )
+
+    it.effect("handles connection error", () =>
+      Effect.gen(function* () {
+        const bs = yield* BrowserService
+        const result = yield* bs.getUrl().pipe(Effect.either)
+
+        expect(result._tag).toBe("Left")
+        if (result._tag === "Left") {
+          expect(result.left._tag).toBe("ConnectionError")
+        }
+      }).pipe(
+        Effect.provide(
+          BrowserServiceTest({
+            getUrl: () =>
+              Effect.fail(new ConnectionError({ message: "Chrome not running" })),
+          })
+        )
+      )
+    )
   })
 })

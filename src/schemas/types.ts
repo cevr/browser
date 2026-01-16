@@ -18,6 +18,12 @@ export interface LaunchCommand extends BaseCommand {
    * If string, uses that path as user data dir.
    */
   profile?: boolean | string
+  /**
+   * Connect to existing browser via Chrome DevTools Protocol.
+   * Provide the CDP endpoint URL (e.g., http://127.0.0.1:9222).
+   * When set, ignores headless/profile/browser options.
+   */
+  cdpUrl?: string
 }
 
 export interface NavigateCommand extends BaseCommand {
